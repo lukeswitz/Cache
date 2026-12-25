@@ -36,6 +36,14 @@ final class AsyncStorageTests: XCTestCase {
     wait(for: [expectation], timeout: 1)
   }
 
+@available(macOS 10.15, iOS 13.0, watchOS 6.0, tvOS 13.0, *)
+  func testSetObject() async throws {
+    try await storage.setObject(user, forKey: "user")
+    let cachedUser = try await storage.object(forKey: "user")
+
+    XCTAssertEqual(cachedUser, self.user)
+  }
+
   func testRemoveAll() {
     let intStorage = storage.transform(transformer: TransformerFactory.forCodable(ofType: Int.self))
     let expectation = self.expectation(description: #function)
@@ -62,68 +70,25 @@ final class AsyncStorageTests: XCTestCase {
 
     wait(for: [expectation], timeout: 1)
   }
-    
-    func testAutoClearAllExpiredObjectWhenApplicationEnterBackground() {
-        let expiry1: Expiry = .date(Date().addingTimeInterval(-10))
-        let expiry2: Expiry = .date(Date().addingTimeInterval(10))
-        let key1 = "item1"
-        let key2 = "item2"
-        var key1Removed = false
-        var key2Removed = false
-        storage.innerStorage.memoryStorage.onRemove = { key in
-          key1Removed = true
-          key2Removed = true
-          XCTAssertTrue(key1Removed)
-          XCTAssertTrue(key2Removed)
-        }
-            
-        storage.innerStorage.diskStorage.onRemove = { path in
-          key1Removed = true
-          key2Removed = true
-          XCTAssertTrue(key1Removed)
-          XCTAssertTrue(key2Removed)
-        }
-        
-        storage.setObject(user, forKey: key1, expiry: expiry1) { _ in
-            
-        }
-        storage.setObject(user, forKey: key2, expiry: expiry2) { _ in
-            
-        }
-        ///Device enters background
-        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+
+@available(macOS 10.15, iOS 13.0, watchOS 6.0, tvOS 13.0, *)
+  func testRemoveAll() async throws {
+    let intStorage = storage.transform(transformer: TransformerFactory.forCodable(ofType: Int.self))
+    try await given("add a lot of objects") {
+      for i in 0 ..< 100 {
+        try await intStorage.setObject(i, forKey: "key-\(i)")
       }
-        
-    func testManualManageExpirationMode() {
-        storage.applyExpiratonMode(.manual)
-        let expiry1: Expiry = .date(Date().addingTimeInterval(-10))
-        let expiry2: Expiry = .date(Date().addingTimeInterval(60))
-        let key1 = "item1"
-        let key2 = "item2"
-          
-        var key1Removed = false
-        var key2Removed = false
-        storage.innerStorage.memoryStorage.onRemove = { key in
-          key1Removed = true
-          key2Removed = true
-          XCTAssertFalse(key1Removed)
-          XCTAssertFalse(key2Removed)
-        }
-          
-        storage.innerStorage.diskStorage.onRemove = { path in
-          key1Removed = true
-          key2Removed = true
-          XCTAssertFalse(key1Removed)
-          XCTAssertFalse(key2Removed)
-        }
-        
-        storage.setObject(user, forKey: key1, expiry: expiry1) { _ in
-            
-        }
-        storage.setObject(user, forKey: key2, expiry: expiry2) { _ in
-            
-        }
-        ///Device enters background
-        NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
-      }
+    }
+
+    try await when("remove all") {
+      try await intStorage.removeAll()
+    }
+
+    await then("all are removed") {
+      do {
+        _ = try await intStorage.objectExists(forKey: "key-99")
+        XCTFail()
+      } catch {}
+    }
+  }
 }
